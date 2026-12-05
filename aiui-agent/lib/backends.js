@@ -151,3 +151,10 @@ export async function probeRokid(asset) {
   }
   return out;
 }
+
+// Free hosting sleeps when idle and takes about a minute to wake. Call this when the app opens
+// so the server is awake by the time the wearer presses. Fire and forget.
+export function warmUp() {
+  if (!TEAM_TOKEN || API_BASE.indexOf('YOUR-SERVER') >= 0) return;
+  wx.request({ url: `${API_BASE}/health`, method: 'GET', timeout: 60000, success: () => {}, fail: () => {} });
+}

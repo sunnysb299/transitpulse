@@ -7,7 +7,7 @@
 <script setup>
 import wx from 'wx';
 import { BACKEND } from '../../lib/config.js';
-import { ask, localTimeString } from '../../lib/backends.js';
+import { ask, localTimeString, warmUp } from '../../lib/backends.js';
 
 // Swipe up cycles through these. The last two are tools for testing, not features.
 const ITEMS = ['board', 'sign', 'guide', 'switch_ai', 'bench'];
@@ -36,6 +36,7 @@ export default {
   },
 
   onShow() {
+    warmUp();
     this.cameraCtx = wx.media.createCameraContext();
     const destination = localStorage.getItem(DEST_KEY) || '';
     const backend = localStorage.getItem(AI_KEY) || BACKEND;

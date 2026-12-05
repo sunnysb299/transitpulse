@@ -66,8 +66,11 @@ class Handler(BaseHTTPRequestHandler):
         except EngineError as e:
             # Still a displayable message for the glasses.
             return self._send(200, {"status": "error", "lines": [str(e)], "spoken": str(e)})
-        except Exception:
-            return self._send(400, {"status": "error", "lines": ["Couldn't read photo"], "spoken": "Couldn't read the photo."})
+        except Exception as e:  # noqa: BLE001 - always answer the glasses with something displayable
+            import traceback
+            traceback.print_exc()
+            msg = "Server setup error" if "api_key" in str(e).lower() or "auth" in str(e).lower() else "Couldn't read photo"
+            return self._send(500, {"status": "error", "lines": [msg], "spoken": msg})
         self._send(200, {"status": ans.status, "lines": ans.hud_lines, "spoken": ans.spoken,
                          "confidence": ans.confidence, "latency_s": ans.latency_s,
                          "hint": ans.raw.get("hint", ""), "evidence": ans.evidence})

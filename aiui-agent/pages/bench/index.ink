@@ -6,7 +6,7 @@
 
 <script setup>
 import wx from 'wx';
-import { ask, probeRokid, imageInfo } from '../../lib/backends.js';
+import { ask, probeRokid, imageInfo, warmUp } from '../../lib/backends.js';
 import { TEAM_TOKEN } from '../../lib/config.js';
 import { CASES, score } from '../../lib/cases.js';
 
@@ -14,6 +14,10 @@ import { CASES, score } from '../../lib/cases.js';
 // Full per-case results go to the console so they can be copied out.
 export default {
   data: { running: false, rows: ['Tap to run bench'], summary: '' },
+
+  onLoad() {
+    warmUp();
+  },
 
   onKeyDown(event) {
     const code = event?.code;

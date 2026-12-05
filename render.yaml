@@ -1,0 +1,17 @@
+# One-click deploy of the TransitPulse API (engine/server.py) on Render.
+# Render > New > Blueprint > pick this repo. It will ask for ANTHROPIC_API_KEY and
+# generate TP_TEAM_TOKEN. Neither value is stored in GitHub.
+services:
+  - type: web
+    name: transitpulse-api
+    runtime: python
+    plan: free            # sleeps after 15 min idle, about 1 min to wake. Upgrade for demo day.
+    rootDir: engine
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /health
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: TP_TEAM_TOKEN
+        generateValue: true
