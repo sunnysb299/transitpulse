@@ -1,0 +1,18 @@
+[
+  {"id": "board_trenton_next", "photo": "board_clear.jpg", "mode": "board", "destination": "Trenton",
+   "local_time": "Fri Dec 4 2026, 6:31 PM", "expect_status": "answer", "must_include": ["9", "6:42"], "must_not_include": ["TBA"]},
+  {"id": "board_trenton_tilted", "photo": "board_tilted.jpg", "mode": "board", "destination": "Trenton",
+   "local_time": "Fri Dec 4 2026, 6:31 PM", "expect_status": "answer", "must_include": ["9", "6:42"]},
+  {"id": "board_track_not_posted", "photo": "board_clear.jpg", "mode": "board", "destination": "Long Branch",
+   "local_time": "Fri Dec 4 2026, 6:31 PM", "expect_status": "answer", "must_include": ["TBA", "6:52"]},
+  {"id": "board_destination_missing", "photo": "board_clear.jpg", "mode": "board", "destination": "Albany",
+   "local_time": "Fri Dec 4 2026, 6:31 PM", "expect_status": "not_found", "must_include": []},
+  {"id": "board_blurry", "photo": "board_blurry.jpg", "mode": "board", "destination": "Trenton",
+   "local_time": "Fri Dec 4 2026, 6:31 PM", "expect_status": "retake", "must_include": []},
+  {"id": "parking_friday_afternoon", "photo": "parking_stack.jpg", "mode": "sign", "question": "Can I park here now?",
+   "local_time": "Fri Dec 4 2026, 2:15 PM", "expect_status": "answer", "must_include": ["4"]},
+  {"id": "parking_sunday", "photo": "parking_stack.jpg", "mode": "sign", "question": "Can I park here now?",
+   "local_time": "Sun Dec 6 2026, 9:00 AM", "expect_status": "answer", "must_include": []},
+  {"id": "tokyo_exit", "photo": "tokyo_exit_a3.jpg", "mode": "sign", "question": "What does this sign say?",
+   "local_time": "Sat Dec 5 2026, 11:00 AM", "expect_status": "answer", "must_include": ["A3"], "hint_must_include": ["->"]}
+]
