@@ -6,7 +6,7 @@ import { API_BASE as RAW_BASE, TEAM_TOKEN as RAW_TOKEN, TIMEOUT_MS } from './con
 // Forgive common paste mistakes: spaces, quotes, trailing slash, a pasted /health or /analyze.
 export const API_BASE = String(RAW_BASE || '').trim().replace(/^['"]|['"]$/g, '').replace(/\/(health|analyze)\/?$/, '').replace(/\/+$/, '');
 export const TEAM_TOKEN = String(RAW_TOKEN || '').trim().replace(/^['"]|['"]$/g, '');
-export const BUILD = '2026-12-05e';
+export const BUILD = '2026-12-05f';
 import { SYSTEM, JSON_FORMAT, userText } from './prompts.js';
 import { render, parseModelJson, clean } from './hud.js';
 import { PROBE_DATA_URL } from './probe.js';
@@ -108,8 +108,8 @@ export async function askClaude(photo, req) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const res = await postPhoto(photo, query);
-      console.log(JSON.stringify({ claudeResponse: { url: `${API_BASE}/analyze`, statusCode: res.statusCode } }));
       const body = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+      console.log(JSON.stringify({ claudeResponse: { url: `${API_BASE}/analyze`, statusCode: res.statusCode, body: JSON.stringify(body).slice(0, 300) } }));
       if (res.statusCode === 401) return errorResult('claude', 'Server token wrong', Date.now() - t0);
       if (!body || !body.lines) return errorResult('claude', 'Bad server reply', Date.now() - t0);
       return { status: body.status, lines: body.lines, spoken: body.spoken || '', confidence: body.confidence || '', evidence: body.evidence || '', hint: body.hint || '', backend: 'claude', ms: Date.now() - t0 };

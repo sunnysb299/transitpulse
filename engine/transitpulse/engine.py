@@ -12,9 +12,13 @@ import time
 from dataclasses import dataclass, field
 from typing import Literal
 
+import logging
+
 import anthropic
 
 from . import hud, imageprep, prompts
+
+log = logging.getLogger("transitpulse")
 
 Mode = Literal["board", "sign", "guide"]
 
@@ -58,7 +62,12 @@ class Engine:
                  model: str = DEFAULT_MODEL, effort: str = DEFAULT_EFFORT):
         # Zero-arg client reads ANTHROPIC_API_KEY or an `ant auth login` profile.
         # Short timeout and one retry: a wearer won't wait 30 seconds.
-        self.client = client or anthropic.Anthropic(timeout=20.0, max_retries=1)
+        if client is None:
+            # A key pasted into a dashboard often carries a trailing space or newline, which makes
+            # every request fail as a "connection error". Strip it.
+            key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+            client = anthropic.Anthropic(api_key=key or None, timeout=20.0, max_retries=1)
+        self.client = client
         self.model = model
         self.effort = effort
 
@@ -90,11 +99,17 @@ class Engine:
                 fallbacks="default",
             )
         except anthropic.RateLimitError as e:
+            log.warning("Claude rate limited: %s", e)
             raise EngineError("Busy - try again") from e
+        except anthropic.AuthenticationError as e:
+            log.error("Claude rejected the API key (401): %s", e)
+            raise EngineError("Server: bad Claude key") from e
         except anthropic.APIStatusError as e:
-            raise EngineError(f"AI error {e.status_code}") from e
+            log.error("Claude API error %s: %s", e.status_code, e)
+            raise EngineError(f"Claude error {e.status_code}") from e
         except anthropic.APIConnectionError as e:
-            raise EngineError("No connection") from e
+            log.error("Server could not reach Claude: %r (cause: %r)", e, e.__cause__)
+            raise EngineError("Server can't reach Claude") from e
         latency = time.monotonic() - t0
 
         if resp.stop_reason == "refusal":

@@ -78,6 +78,7 @@ class Handler(BaseHTTPRequestHandler):
             ans = engine().analyze(Request(photo, mode, q.get("dest"), q.get("line"),
                                            q.get("question"), q.get("time")))
         except EngineError as e:
+            print(f"analyze failed: {e} (cause: {e.__cause__!r})", flush=True)
             # Still a displayable message for the glasses.
             return self._send(200, {"status": "error", "lines": [str(e)], "spoken": str(e)})
         except Exception as e:  # noqa: BLE001 - always answer the glasses with something displayable
@@ -93,6 +94,11 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if not TOKEN:
         raise SystemExit("Set TP_TEAM_TOKEN first.")
+    import logging
+    logging.basicConfig(level=logging.INFO)
+    key = os.environ.get("ANTHROPIC_API_KEY", "")
+    print(f"ANTHROPIC_API_KEY set: {bool(key.strip())}, length {len(key.strip())}, "
+          f"had surrounding whitespace: {key != key.strip()}", flush=True)
     port = int(os.environ.get("PORT", "8080"))
     print(f"TransitPulse API on :{port}")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
