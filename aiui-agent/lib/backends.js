@@ -95,17 +95,22 @@ function postPhoto(photo, query) {
 // B: our server -> Claude (engine/server.py). One retry on network failure.
 export async function askClaude(photo, req) {
   const t0 = Date.now();
+  if (!API_BASE || API_BASE.indexOf('YOUR-SERVER') >= 0) return errorResult('claude', 'Set API_BASE in config', 0);
+  if (API_BASE.indexOf('https://') !== 0) return errorResult('claude', 'API_BASE needs https://', 0);
   const params = { mode: req.mode, dest: req.destination, line: req.line, question: req.question, time: req.localTime };
   const query = Object.keys(params).filter((k) => params[k])
     .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(params[k])}`).join('&');
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const res = await postPhoto(photo, query);
+      console.log(JSON.stringify({ claudeResponse: { url: `${API_BASE}/analyze`, statusCode: res.statusCode } }));
       const body = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
       if (res.statusCode === 401) return errorResult('claude', 'Server token wrong', Date.now() - t0);
       if (!body || !body.lines) return errorResult('claude', 'Bad server reply', Date.now() - t0);
       return { status: body.status, lines: body.lines, spoken: body.spoken || '', confidence: body.confidence || '', evidence: body.evidence || '', hint: body.hint || '', backend: 'claude', ms: Date.now() - t0 };
     } catch (e) {
+      // Log exactly what failed so we can tell DNS, CORS, timeout and wrong URL apart.
+      console.log(JSON.stringify({ claudeRequestFailed: { url: `${API_BASE}/analyze`, attempt, errMsg: e && (e.errMsg || e.message), raw: String(e) } }));
       if (attempt === 1) return errorResult('claude', 'No connection', Date.now() - t0);
     }
   }
@@ -156,5 +161,21 @@ export async function probeRokid(asset) {
 // so the server is awake by the time the wearer presses. Fire and forget.
 export function warmUp() {
   if (!TEAM_TOKEN || API_BASE.indexOf('YOUR-SERVER') >= 0) return;
-  wx.request({ url: `${API_BASE}/health`, method: 'GET', timeout: 60000, success: () => {}, fail: () => {} });
+  wx.request({
+    url: `${API_BASE}/health`, method: 'GET', timeout: 90000,
+    success: (res) => console.log(JSON.stringify({ warmUp: { url: `${API_BASE}/health`, statusCode: res.statusCode } })),
+    fail: (e) => console.log(JSON.stringify({ warmUpFailed: { url: `${API_BASE}/health`, errMsg: e && e.errMsg } })),
+  });
+}
+
+// Bench step: wait for the server (up to 90 s, enough for a free Render instance to wake) and report.
+export function healthCheck() {
+  return new Promise((resolve) => {
+    const t0 = Date.now();
+    wx.request({
+      url: `${API_BASE}/health`, method: 'GET', timeout: 90000,
+      success: (res) => resolve({ ok: res.statusCode === 200, statusCode: res.statusCode, ms: Date.now() - t0, url: `${API_BASE}/health` }),
+      fail: (e) => resolve({ ok: false, errMsg: e && e.errMsg, ms: Date.now() - t0, url: `${API_BASE}/health` }),
+    });
+  });
 }

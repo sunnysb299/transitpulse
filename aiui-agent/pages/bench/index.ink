@@ -6,7 +6,7 @@
 
 <script setup>
 import wx from 'wx';
-import { ask, probeRokid, imageInfo, warmUp } from '../../lib/backends.js';
+import { ask, probeRokid, imageInfo, warmUp, healthCheck } from '../../lib/backends.js';
 import { TEAM_TOKEN } from '../../lib/config.js';
 import { CASES, score } from '../../lib/cases.js';
 
@@ -31,6 +31,14 @@ export default {
     const rows = [];
     // B needs our server. Without a token there is no point calling it.
     const backends = TEAM_TOKEN ? ['rokid', 'claude'] : ['rokid'];
+
+    // Step 0: is our server reachable? Waits up to 90 s for a sleeping server to wake.
+    if (TEAM_TOKEN) {
+      this.setData({ rows: ['Checking server (up to 90s)...'] });
+      const health = await healthCheck();
+      console.log('HEALTH', JSON.stringify(health));
+      rows.push(`server: ${health.ok ? 'ok' : `FAIL ${health.statusCode || health.errMsg || ''}`.slice(0, 30)} ${Math.round(health.ms / 1000)}s`);
+    }
 
     // Step 1: can the built-in model see images at all?
     this.setData({ rows: ['Probing image input...'] });

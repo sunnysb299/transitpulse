@@ -52,3 +52,15 @@ def test_rejects_bad_token_and_bad_mode():
     assert post(f"{base}/analyze?mode=board&dest=X", token="nope")[0] == 401
     assert post(f"{base}/analyze?mode=dance")[0] == 400
     httpd.shutdown()
+
+
+def test_cors_preflight_and_headers():
+    httpd, base = start()
+    req = urllib.request.Request(f"{base}/analyze", method="OPTIONS")
+    with urllib.request.urlopen(req) as r:
+        assert r.status == 204
+        assert r.headers["Access-Control-Allow-Origin"] == "*"
+        assert "Authorization" in r.headers["Access-Control-Allow-Headers"]
+    with urllib.request.urlopen(f"{base}/health") as r:
+        assert r.headers["Access-Control-Allow-Origin"] == "*"
+    httpd.shutdown()
