@@ -4,6 +4,7 @@ import wx from 'wx';
 import { API_BASE, TEAM_TOKEN, TIMEOUT_MS } from './config.js';
 import { SYSTEM, JSON_FORMAT, userText } from './prompts.js';
 import { render, parseModelJson, clean } from './hud.js';
+import { PROBE_DATA_URL } from './probe.js';
 
 function withTimeout(promise, ms) {
   let timer;
@@ -22,6 +23,23 @@ function bytesToDataUrl(buffer, mimeType) {
   return `data:${mimeType};base64,${btoa(binary)}`;
 }
 
+// Trust the file's first bytes over any declared type.
+export function sniffMime(buffer, fallback) {
+  const b = new Uint8Array(buffer, 0, Math.min(12, buffer.byteLength));
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45) return 'image/webp';
+  return fallback || 'image/jpeg';
+}
+
+// What we actually send, for the logs: size, first bytes, data URL prefix and length.
+export function imageInfo(buffer, declaredMime) {
+  const head = Array.from(new Uint8Array(buffer, 0, Math.min(4, buffer.byteLength)))
+    .map((x) => x.toString(16).padStart(2, '0')).join(' ');
+  const mime = sniffMime(buffer, declaredMime);
+  return { bytes: buffer.byteLength, head, declaredMime: declaredMime || null, mime };
+}
+
 function errorResult(backend, msg, ms) {
   return { status: 'error', lines: [clean(msg), 'Tap to retry'], spoken: msg, confidence: 'low', evidence: '', backend, ms };
 }
@@ -34,12 +52,15 @@ export async function askRokid(photo, req) {
   try {
     const status = await LanguageModel.availability();
     if (status !== 'available') return errorResult('rokid', `AI ${status}`, Date.now() - t0);
-    session = await LanguageModel.create({ initialPrompts: [{ role: 'system', content: SYSTEM }] });
-    const url = bytesToDataUrl(photo.data, photo.mimeType || 'image/jpeg');
+    // Like the official describe-an-image tutorial: plain create(), text + image in one user message.
+    session = await LanguageModel.create();
+    const mime = sniffMime(photo.data, photo.mimeType);
+    const url = bytesToDataUrl(photo.data, mime);
+    console.log(JSON.stringify({ sent: { ...imageInfo(photo.data, photo.mimeType), urlPrefix: url.slice(0, 40), urlLength: url.length } }));
     const text = await withTimeout(session.prompt([{
       role: 'user',
       content: [
-        { type: 'text', text: `${userText(req)}\n\n${JSON_FORMAT}` },
+        { type: 'text', text: `${SYSTEM}\n${userText(req)}\n\n${JSON_FORMAT}` },
         { type: 'image_url', image_url: { url } },
       ],
     }]), TIMEOUT_MS);
@@ -103,4 +124,30 @@ export function localTimeString(d = new Date()) {
   h = h % 12 || 12;
   const mm = d.getMinutes() < 10 ? `0${d.getMinutes()}` : `${d.getMinutes()}`;
   return `${days[d.getDay()]} ${months[d.getMonth()]} ${d.getDate()} ${d.getFullYear()}, ${h}:${mm} ${ampm}`;
+}
+
+// Does the built-in model see images at all? Asks about a tiny inline image (left red, right blue)
+// and, if given, one bundled photo. Results go to the console.
+export async function probeRokid(asset) {
+  const out = {};
+  const run = async (name, url, question) => {
+    let session;
+    try {
+      session = await LanguageModel.create();
+      out[name] = await withTimeout(session.prompt([{ role: 'user', content: [
+        { type: 'text', text: question },
+        { type: 'image_url', image_url: { url } },
+      ] }]), TIMEOUT_MS);
+    } catch (e) {
+      out[name] = `ERROR ${e && e.message}`;
+    } finally {
+      if (session) session.destroy();
+    }
+  };
+  await run('inline_red_blue', PROBE_DATA_URL, 'What two colors are in this image, and which is on the left? Answer in under 10 words.');
+  if (asset) {
+    const url = bytesToDataUrl(asset.data, sniffMime(asset.data, asset.mimeType));
+    await run('bundled_photo', url, 'Describe this image in under 15 words. If you cannot see an image, say NO IMAGE.');
+  }
+  return out;
 }

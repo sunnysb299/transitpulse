@@ -6,7 +6,8 @@
 
 <script setup>
 import wx from 'wx';
-import { ask } from '../../lib/backends.js';
+import { ask, probeRokid, imageInfo } from '../../lib/backends.js';
+import { TEAM_TOKEN } from '../../lib/config.js';
 import { CASES, score } from '../../lib/cases.js';
 
 // Runs every bench case through both backends and prints a scoreboard.
@@ -24,11 +25,23 @@ export default {
     this.setData({ running: true, rows: ['Running...'], summary: '' });
     const tally = { rokid: { pass: 0, ms: [] }, claude: { pass: 0, ms: [] } };
     const rows = [];
+    // B needs our server. Without a token there is no point calling it.
+    const backends = TEAM_TOKEN ? ['rokid', 'claude'] : ['rokid'];
+
+    // Step 1: can the built-in model see images at all?
+    this.setData({ rows: ['Probing image input...'] });
+    const first = CASES[0];
+    const firstBuf = await first.photo.arrayBuffer();
+    const probe = await probeRokid({ data: firstBuf, mimeType: first.type });
+    console.log('PROBE', JSON.stringify(probe));
+    rows.push(`probe: ${String(probe.inline_red_blue).slice(0, 34)}`);
     for (const c of CASES) {
+      const blobInfo = { type: typeof c.photo, ctor: c.photo && c.photo.constructor && c.photo.constructor.name, blobSize: c.photo && c.photo.size, blobType: c.photo && c.photo.type };
       const buffer = await c.photo.arrayBuffer();
-      const photo = { data: buffer, mimeType: c.type || 'image/jpeg' };
+      const photo = { data: buffer, mimeType: c.type || (c.photo && c.photo.type) || '' };
+      console.log(JSON.stringify({ case: c.id, asset: blobInfo, image: imageInfo(buffer, photo.mimeType) }));
       const marks = [];
-      for (const backend of ['rokid', 'claude']) {
+      for (const backend of backends) {
         const r = await ask(backend, photo, c.req);
         const problems = score(c, r);
         if (!problems.length) tally[backend].pass += 1;
@@ -43,7 +56,7 @@ export default {
     const n = CASES.length;
     this.setData({
       running: false,
-      summary: `A rokid ${tally.rokid.pass}/${n} ${med(tally.rokid.ms)}s | B claude ${tally.claude.pass}/${n} ${med(tally.claude.ms)}s`,
+      summary: `A rokid ${tally.rokid.pass}/${n} ${med(tally.rokid.ms)}s | B claude ${TEAM_TOKEN ? `${tally.claude.pass}/${n} ${med(tally.claude.ms)}s` : 'skipped (no server)'}`,
     });
     console.log('BENCH SUMMARY', this.data.summary);
   },
