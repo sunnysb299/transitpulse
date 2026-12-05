@@ -6,11 +6,15 @@
 
 <script setup>
 import wx from 'wx';
-import { analyze, localTimeString } from '../../lib/api.js';
+import { BACKEND } from '../../lib/config.js';
+import { ask, localTimeString } from '../../lib/backends.js';
 
-const MODES = ['board', 'sign', 'guide'];
-const MODE_LABEL = { board: 'BOARD', sign: 'SIGN', guide: 'GUIDE' };
+// Swipe up cycles through these. The last two are tools for testing, not features.
+const ITEMS = ['board', 'sign', 'guide', 'switch_ai', 'bench'];
+const LABEL = { board: 'BOARD', sign: 'SIGN', guide: 'GUIDE', switch_ai: 'SWITCH AI', bench: 'RUN BENCH' };
+const AI_LABEL = { rokid: 'A:Rokid', claude: 'B:Claude' };
 const DEST_KEY = 'tp.destination';
+const AI_KEY = 'tp.backend';
 
 function listen() {
   return new Promise((resolve, reject) => {
@@ -23,21 +27,31 @@ function listen() {
 
 export default {
   data: {
-    mode: 'board',
-    header: 'BOARD',
+    item: 'board',
+    backend: BACKEND,
     destination: '',
+    header: 'BOARD',
     lines: ['Tap to glance'],
     busy: false,
   },
 
   onShow() {
     this.cameraCtx = wx.media.createCameraContext();
-    const saved = localStorage.getItem(DEST_KEY) || '';
-    this.setData({ destination: saved, header: this.headerFor('board', saved), lines: [saved ? `To ${saved}` : 'Tap: say destination'] });
+    const destination = localStorage.getItem(DEST_KEY) || '';
+    const backend = localStorage.getItem(AI_KEY) || BACKEND;
+    this.setData({ destination, backend });
+    this.refreshHeader();
+    this.setData({ lines: [destination ? `To ${destination}` : 'Tap: say destination'] });
   },
 
   onHide() {
     this.cameraCtx = null;
+  },
+
+  refreshHeader() {
+    const { item, destination, backend } = this.data;
+    const dest = item === 'board' && destination ? ` - ${destination}` : '';
+    this.setData({ header: `${LABEL[item]}${dest}  [${AI_LABEL[backend]}]` });
   },
 
   onKeyDown(event) {
@@ -47,18 +61,31 @@ export default {
       return;
     }
     if (this.data.busy) return;
-    if (code === 'ArrowUp') this.nextMode();
+    if (code === 'ArrowUp') this.nextItem();
     if (code === 'ArrowDown') this.askDestination();
-    if (code === 'Enter') this.glance();
+    if (code === 'Enter') this.activate();
   },
 
-  headerFor(mode, dest) {
-    return mode === 'board' && dest ? `${MODE_LABEL[mode]} - ${dest}` : MODE_LABEL[mode];
+  nextItem() {
+    const item = ITEMS[(ITEMS.indexOf(this.data.item) + 1) % ITEMS.length];
+    this.setData({ item, lines: ['Tap to ' + (item === 'switch_ai' ? 'switch' : item === 'bench' ? 'open bench' : 'glance')] });
+    this.refreshHeader();
   },
 
-  nextMode() {
-    const mode = MODES[(MODES.indexOf(this.data.mode) + 1) % MODES.length];
-    this.setData({ mode, header: this.headerFor(mode, this.data.destination), lines: [`${MODE_LABEL[mode]} mode`, 'Tap to glance'] });
+  activate() {
+    const { item } = this.data;
+    if (item === 'switch_ai') {
+      const backend = this.data.backend === 'rokid' ? 'claude' : 'rokid';
+      localStorage.setItem(AI_KEY, backend);
+      this.setData({ backend, lines: [`Now using ${AI_LABEL[backend]}`] });
+      this.refreshHeader();
+      return;
+    }
+    if (item === 'bench') {
+      wx.navigateTo({ url: '/pages/bench/index' });
+      return;
+    }
+    this.glance();
   },
 
   async askDestination() {
@@ -67,36 +94,40 @@ export default {
       const dest = await listen();
       if (dest) {
         localStorage.setItem(DEST_KEY, dest);
-        this.setData({ destination: dest, header: this.headerFor(this.data.mode, dest), lines: [`To ${dest}`, 'Tap to glance'] });
+        this.setData({ destination: dest, lines: [`To ${dest}`, 'Tap to glance'] });
+        this.refreshHeader();
       }
     } catch (e) {
-      this.setData({ lines: ["Didn't catch that", 'Swipe to retry'] });
+      this.setData({ lines: ["Didn't catch that", 'Swipe down to retry'] });
     } finally {
       this.setData({ busy: false });
     }
   },
 
   async glance() {
-    if (this.data.mode === 'board' && !this.data.destination) {
+    const mode = this.data.item;
+    if (mode === 'board' && !this.data.destination) {
       await this.askDestination();
       return;
     }
+    // Show a loading state at once: the whole round trip takes seconds.
     this.setData({ busy: true, lines: ['Looking...'] });
     try {
       if (!this.cameraCtx) this.cameraCtx = wx.media.createCameraContext();
       if (!this.cameraCtx) throw new Error('Camera unavailable');
-      // telephoto = 2016x1512, the docs' mode for reading agents; small enough to upload fast.
+      // telephoto = 2016x1512, the docs' mode for reading agents. Smaller than default, so faster to send.
       const photo = await this.cameraCtx.takePhoto({ quality: 'normal', mode: 'telephoto', enableSystemPreview: false });
-      const res = await analyze(photo, {
-        mode: this.data.mode,
-        dest: this.data.mode === 'board' ? this.data.destination : '',
-        time: localTimeString(),
+      this.setData({ lines: ['Reading...'] });
+      const r = await ask(this.data.backend, photo, {
+        mode,
+        destination: mode === 'board' ? this.data.destination : '',
+        localTime: localTimeString(),
       });
-      const lines = (res && res.lines && res.lines.length) ? res.lines : ['No answer', 'Tap to retry'];
-      this.setData({ lines });
-      if (res && res.spoken) wx.speech.playTTS(res.spoken);
+      this.setData({ lines: r.lines && r.lines.length ? r.lines : ['No answer', 'Tap to retry'] });
+      if (r.spoken) wx.speech.playTTS(r.spoken);
+      console.log(JSON.stringify({ backend: r.backend, ms: r.ms, status: r.status, lines: r.lines, evidence: r.evidence }));
     } catch (e) {
-      this.setData({ lines: ['Network or camera error', 'Tap to retry'] });
+      this.setData({ lines: ['Camera error', 'Tap to retry'] });
       console.error(e);
     } finally {
       this.setData({ busy: false });
@@ -107,7 +138,7 @@ export default {
 
 <page>
   <view class="page">
-    <text class="mode">{{header}}</text>
+    <text class="header">{{header}}</text>
     <view class="answer">
       <text class="line" ink:for="{{lines}}">{{item}}</text>
     </view>
@@ -115,6 +146,7 @@ export default {
 </page>
 
 <style>
+  /* Rokid monochrome spec: 480 x 352 max, single green #40ff5e on black (black is see-through). */
   .page {
     min-height: 100%;
     display: flex;
@@ -123,24 +155,23 @@ export default {
     padding: 24px;
     box-sizing: border-box;
     background: #000000;
-    color: #ffffff;
+    color: #40ff5e;
   }
-
-  .mode {
-    font-size: 16px;
-    color: #9a9a9a;
+  .header {
+    font-family: sans-serif;
+    font-size: 13px;
+    color: rgba(64, 255, 94, 0.6);
     margin-bottom: 12px;
   }
-
   .answer {
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
-
   .line {
-    font-size: 30px;
-    line-height: 38px;
-    font-weight: 600;
+    font-family: monospace;
+    font-size: 24px;
+    line-height: 30px;
+    font-weight: 700;
   }
 </style>

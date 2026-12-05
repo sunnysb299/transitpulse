@@ -69,7 +69,8 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self._send(400, {"status": "error", "lines": ["Couldn't read photo"], "spoken": "Couldn't read the photo."})
         self._send(200, {"status": ans.status, "lines": ans.hud_lines, "spoken": ans.spoken,
-                         "confidence": ans.confidence, "latency_s": ans.latency_s})
+                         "confidence": ans.confidence, "latency_s": ans.latency_s,
+                         "hint": ans.raw.get("hint", ""), "evidence": ans.evidence})
 
 
 if __name__ == "__main__":
