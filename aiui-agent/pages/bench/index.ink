@@ -7,7 +7,7 @@
 <script setup>
 import wx from 'wx';
 import { ask, probeRokid, imageInfo, warmUp, healthCheck } from '../../lib/backends.js';
-import { TEAM_TOKEN } from '../../lib/config.js';
+import { TEAM_TOKEN, API_BASE } from '../../lib/config.js';
 import { CASES, score } from '../../lib/cases.js';
 
 // Runs every bench case through both backends and prints a scoreboard.
@@ -29,11 +29,17 @@ export default {
     this.setData({ running: true, rows: ['Running...'], summary: '' });
     const tally = { rokid: { pass: 0, ms: [] }, claude: { pass: 0, ms: [] } };
     const rows = [];
-    // B needs our server. Without a token there is no point calling it.
-    const backends = TEAM_TOKEN ? ['rokid', 'claude'] : ['rokid'];
+    // B needs our server. Say loudly, on screen, why it is skipped.
+    let skipB = '';
+    if (!API_BASE || API_BASE.indexOf('YOUR-SERVER') >= 0) skipB = 'B SKIPPED: set API_BASE in lib/config.js';
+    else if (API_BASE.indexOf('https://') !== 0) skipB = 'B SKIPPED: API_BASE must start https://';
+    else if (!TEAM_TOKEN) skipB = 'B SKIPPED: TEAM_TOKEN empty in lib/config.js';
+    const backends = skipB ? ['rokid'] : ['rokid', 'claude'];
+    console.log('CONFIG', JSON.stringify({ apiBase: API_BASE, tokenSet: !!TEAM_TOKEN, tokenLength: TEAM_TOKEN.length, skipB }));
+    if (skipB) this.setData({ rows: [skipB] });
 
     // Step 0: is our server reachable? Waits up to 90 s for a sleeping server to wake.
-    if (TEAM_TOKEN) {
+    if (!skipB) {
       this.setData({ rows: ['Checking server (up to 90s)...'] });
       const health = await healthCheck();
       console.log('HEALTH', JSON.stringify(health));
@@ -62,13 +68,13 @@ export default {
         console.log(JSON.stringify({ case: c.id, backend, pass: !problems.length, problems, lines: r.lines, status: r.status, ms: r.ms, evidence: r.evidence }));
       }
       rows.push(`${c.id.slice(0, 18)} ${marks.join(' ')}`);
-      this.setData({ rows: rows.slice(-6) });
+      this.setData({ rows: skipB ? [skipB].concat(rows.slice(-5)) : rows.slice(-6) });
     }
     const med = (a) => (a.length ? Math.round(a.sort((x, y) => x - y)[Math.floor(a.length / 2)] / 100) / 10 : '-');
     const n = CASES.length;
     this.setData({
       running: false,
-      summary: `A rokid ${tally.rokid.pass}/${n} ${med(tally.rokid.ms)}s | B claude ${TEAM_TOKEN ? `${tally.claude.pass}/${n} ${med(tally.claude.ms)}s` : 'skipped (no server)'}`,
+      summary: `A rokid ${tally.rokid.pass}/${n} ${med(tally.rokid.ms)}s | B claude ${skipB ? 'SKIPPED' : `${tally.claude.pass}/${n} ${med(tally.claude.ms)}s`}`,
     });
     console.log('BENCH SUMMARY', this.data.summary);
   },
