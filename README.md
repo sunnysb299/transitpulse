@@ -13,6 +13,8 @@ Built for the Rokid Glasses hackathon (build due Dec 17, 2026).
   - The model must answer in a fixed JSON shape, say "not found" instead of guessing a track, and ask for a retake
     when the photo is unreadable.
 - `engine/samples/`: synthetic test photos (fictional data) and the cases they should pass. Replace with real photos.
+- `engine/server.py`: small HTTPS API around the engine, so the glasses never hold the Claude key.
+- `aiui-agent/`: the glasses app as a Rokid AIUI agent (JavaScript). Import it in AIUI Studio. See its README.
 - `docs/android-plan.md`: how this connects to the glasses through Rokid's SDK, what's verified and what isn't, and
   the day-by-day plan.
 

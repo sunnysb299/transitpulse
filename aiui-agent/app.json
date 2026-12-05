@@ -1,0 +1,9 @@
+{
+  "pages": [
+    "pages/glance/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "TransitPulse"
+  },
+  "permissions": ["CAMERA", "RECORD_AUDIO"]
+}

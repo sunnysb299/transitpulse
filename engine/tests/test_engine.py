@@ -81,3 +81,12 @@ def test_image_is_downscaled():
 def test_schema_is_strict():
     assert prompts.OUTPUT_SCHEMA["additionalProperties"] is False
     assert set(prompts.OUTPUT_SCHEMA["required"]) == set(prompts.OUTPUT_SCHEMA["properties"])
+
+
+def test_webp_from_glasses_is_accepted():
+    # The official AIUI scanner sample receives WebP photos from the glasses camera.
+    from PIL import Image
+    import io
+    buf = io.BytesIO(); Image.new("RGB", (2016, 1512), "black").save(buf, "WEBP")
+    media_type, _ = imageprep.prepare(buf.getvalue())
+    assert media_type == "image/jpeg"

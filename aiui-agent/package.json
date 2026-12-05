@@ -1,0 +1,7 @@
+{
+  "name": "transitpulse",
+  "version": "0.1.0",
+  "description": "TransitPulse: look at a board or sign, see the one thing you need",
+  "main": "app.js",
+  "dependencies": {}
+}
