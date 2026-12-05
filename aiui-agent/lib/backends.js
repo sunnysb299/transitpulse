@@ -1,7 +1,12 @@
 // Two interchangeable ways to answer one photo. Both return the same shape:
 // { status, lines, spoken, confidence, evidence, backend, ms }
 import wx from 'wx';
-import { API_BASE, TEAM_TOKEN, TIMEOUT_MS } from './config.js';
+import { API_BASE as RAW_BASE, TEAM_TOKEN as RAW_TOKEN, TIMEOUT_MS } from './config.js';
+
+// Forgive common paste mistakes: spaces, quotes, trailing slash, a pasted /health or /analyze.
+export const API_BASE = String(RAW_BASE || '').trim().replace(/^['"]|['"]$/g, '').replace(/\/(health|analyze)\/?$/, '').replace(/\/+$/, '');
+export const TEAM_TOKEN = String(RAW_TOKEN || '').trim().replace(/^['"]|['"]$/g, '');
+export const BUILD = '2026-12-05e';
 import { SYSTEM, JSON_FORMAT, userText } from './prompts.js';
 import { render, parseModelJson, clean } from './hud.js';
 import { PROBE_DATA_URL } from './probe.js';

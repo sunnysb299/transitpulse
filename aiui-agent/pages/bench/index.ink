@@ -6,17 +6,18 @@
 
 <script setup>
 import wx from 'wx';
-import { ask, probeRokid, imageInfo, warmUp, healthCheck } from '../../lib/backends.js';
-import { TEAM_TOKEN, API_BASE } from '../../lib/config.js';
+import { ask, probeRokid, imageInfo, warmUp, healthCheck, API_BASE, TEAM_TOKEN, BUILD } from '../../lib/backends.js';
 import { CASES, score } from '../../lib/cases.js';
 
 // Runs every bench case through both backends and prints a scoreboard.
 // Full per-case results go to the console so they can be copied out.
 export default {
-  data: { running: false, rows: ['Tap to run bench'], summary: '' },
+  data: { running: false, rows: ['Tap to run bench'], summary: '', build: BUILD, cfg: '' },
 
   onLoad() {
     warmUp();
+    const base = API_BASE ? API_BASE.replace('https://', '').slice(0, 28) : '(none)';
+    this.setData({ cfg: `server: ${base} | token: ${TEAM_TOKEN ? `${TEAM_TOKEN.length} chars` : 'EMPTY'}` });
   },
 
   onKeyDown(event) {
@@ -35,7 +36,7 @@ export default {
     else if (API_BASE.indexOf('https://') !== 0) skipB = 'B SKIPPED: API_BASE must start https://';
     else if (!TEAM_TOKEN) skipB = 'B SKIPPED: TEAM_TOKEN empty in lib/config.js';
     const backends = skipB ? ['rokid'] : ['rokid', 'claude'];
-    console.log('CONFIG', JSON.stringify({ apiBase: API_BASE, tokenSet: !!TEAM_TOKEN, tokenLength: TEAM_TOKEN.length, skipB }));
+    console.log('CONFIG', JSON.stringify({ build: BUILD, apiBase: API_BASE, tokenSet: !!TEAM_TOKEN, tokenLength: TEAM_TOKEN.length, skipB }));
     if (skipB) this.setData({ rows: [skipB] });
 
     // Step 0: is our server reachable? Waits up to 90 s for a sleeping server to wake.
@@ -83,7 +84,8 @@ export default {
 
 <page>
   <view class="page">
-    <text class="title">Bench: A=Rokid AI, B=Claude</text>
+    <text class="title">Bench {{build}}: A=Rokid, B=Claude</text>
+    <text class="row">{{cfg}}</text>
     <text class="row" ink:for="{{rows}}">{{item}}</text>
     <text class="summary" ink:if="{{summary}}">{{summary}}</text>
   </view>
